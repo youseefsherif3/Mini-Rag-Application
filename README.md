@@ -34,3 +34,10 @@ pip install -r requirements.txt
 
 Copy `.env.example` and rename the copy to `.env` in the project directory. The application reads its environment variables from `.env` when it runs.
 
+## Run the project
+
+Start the FastAPI application with Uvicorn in reload mode on port 5000:
+
+```bash
+uvicorn main:app --reload --port 5000
+```
