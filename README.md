@@ -1,6 +1,6 @@
-# Mini React Application
+# Mini RAG Application
 
-A small application project built with Python.
+A small RAG application built with Python.
 
 ## Requirements
 
@@ -13,13 +13,13 @@ A small application project built with Python.
 2. Create a Conda environment:
 
    ```bash
-   conda create -n minireact python
+   conda create -n mini-rag-application python
    ```
 
 3. Activate the environment:
 
    ```bash
-   conda activate minireact
+   conda activate mini-rag-application
    ```
 
 ## Install the required packages
