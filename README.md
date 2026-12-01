@@ -1,4 +1,4 @@
-# Mini React Application
+# Mini RAG Application
 
 A small application project built with Python.
 
