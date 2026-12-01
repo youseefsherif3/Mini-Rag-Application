@@ -1,15 +1,15 @@
 # Mini React Application
 
-A small application project using Python.
+A small application project built with Python.
 
 ## Requirements
 
-- Latest version of Python
+- Python (latest version)
+- Conda
 
-## Install Python using Conda
+## Set up the environment
 
 1. Download and install [Miniconda](https://docs.conda.io/projects/miniconda/en/latest/).
-
 2. Create a Conda environment:
 
    ```bash
@@ -21,3 +21,16 @@ A small application project using Python.
    ```bash
    conda activate minireact
    ```
+
+## Install the required packages
+
+From the project directory, install the packages listed in `requirements.txt`:
+
+```bash
+pip install -r requirements.txt
+```
+
+## Set up environment variables
+
+Copy `.env.example` and rename the copy to `.env` in the project directory. The application reads its environment variables from `.env` when it runs.
+
