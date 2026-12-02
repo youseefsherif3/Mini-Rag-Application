@@ -8,5 +8,7 @@ class ResponseEnums(Enum):
     FILE_UPLOAD_FAILED = "File upload failed"
     FILE_VALIDATION_FAILED = "File validation failed"
     FILE_UPLOADED_SUCCESS = "File Uploaded Success"
+    FILE_PROCESSING_FAILED = "File processing failed"
+    FILE_PROCESSED_SUCCESSFULLY = "File processed successfully"
 
     

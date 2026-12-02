@@ -43,10 +43,10 @@ class DataController(BaseController):
         return new_file_path, random_filename + "_" + cleaned_file_name
         
     def get_clean_filename(self, orig_file_name:str):
-        cleaned_file_name = re.sub(r'[^\w]', '', orig_file_name.strip())
-        
-        cleaned_file_name = cleaned_file_name.replace(" ", "_")
-        
-        return cleaned_file_name
+        file_stem, file_extension = os.path.splitext(orig_file_name.strip())
+        cleaned_file_name = re.sub(r'[^\w]', '', file_stem)
+        cleaned_extension = re.sub(r'[^a-zA-Z0-9.]', '', file_extension).lower()
+
+        return cleaned_file_name + cleaned_extension
         
         
