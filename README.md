@@ -30,6 +30,9 @@ A FastAPI service for uploading project documents and preparing them as text chu
 | `langchain-community` | `0.4.2` | Text and PDF document loaders |
 | `langchain-text-splitters` | `1.2.0` | Recursive text chunking |
 | `pymupdf` | `2.2` | PDF loading and text extraction |
+| `motor` | `3.7.1` | Asynchronous MongoDB driver |
+
+> **MongoDB driver note:** Motor 3.7.1 is its latest release, but MongoDB deprecated Motor on May 14, 2026. For new async MongoDB code, MongoDB recommends PyMongo's `AsyncMongoClient`. Motor is included here as requested; this project does not yet connect to MongoDB.
 
 ## Set up the environment
 
