@@ -24,7 +24,7 @@ async def uplaod_data(project_id:str, file:UploadFile, app_settings:Settings = D
 
     project_dir_path = ProjectController().get_project_path(project_id=project_id)
     
-    file_path = DataController().generate_unique_filename(orig_file_name=file.filename, project_id=project_id)
+    file_path, file_id = DataController().generate_unique_filepath(orig_file_name=file.filename, project_id=project_id)
 
     try: 
         async with aiofiles.open(file_path, "wb") as f : 
@@ -42,6 +42,7 @@ async def uplaod_data(project_id:str, file:UploadFile, app_settings:Settings = D
 
     return JSONResponse(
         content={
-            "message" : ResponseEnums.FILE_UPLOADED_SUCCESS.value
+            "message" : ResponseEnums.FILE_UPLOADED_SUCCESS.value,
+            "file_id" : file_id,
         }
     )
