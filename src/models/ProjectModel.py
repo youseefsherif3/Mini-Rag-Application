@@ -30,10 +30,9 @@ class ProjectModel(BaseDataModel):
         record = await self.collection.find_one({"project_id": project_id})
         if record is None:
             project = Project(project_id=project_id)
-            project = await self.create_project(project=project)
-            
-            return project
-        
+            inserted_id = await self.create_project(project=project)
+            return Project(_id=inserted_id, project_id=project_id)
+
         return Project(**record)
     
     async def get_all_projects(self, page: int=1 , page_size: int=10):
