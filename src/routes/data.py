@@ -8,6 +8,8 @@ import os
 import logging
 from .schemas.data import ProcessRequest
 from models.ProjectModel import ProjectModel
+from models.ChunkModel import ChunkModel
+from models.db_schemas import DataChunk
 
 logger = logging.getLogger("uvicorn.error")
 
@@ -55,11 +57,16 @@ async def uplaod_data(request:Request, project_id:str, file:UploadFile, app_sett
 
 
 @data_router.post("/process/{project_id}")
-async def process_data(project_id:str, request:ProcessRequest):
-    file_id = request.file_id
-    chunk_size = request.chunk_size
-    chunk_overlap = request.overlap_size
+async def process_data(request: Request, project_id:str, process_request:ProcessRequest):
+    file_id = process_request.file_id
+    chunk_size = process_request.chunk_size
+    chunk_overlap = process_request.overlap_size
+    do_reset = process_request.do_reset
     
+    project_model = ProjectModel(db_client=request.app.db_client)
+    
+    project = await project_model.get_project_or_create_one(project_id=project_id)
+        
     process_controller = ProcessController(project_id=project_id)
     
     file_content = process_controller.get_file_content(file_id=file_id)
@@ -79,6 +86,28 @@ async def process_data(project_id:str, request:ProcessRequest):
             }
         )
         
-    return file_chunks
+    file_chunks_records = [
+        DataChunk(
+            chunk_text = chunk.page_content,
+            chunk_metadata = chunk.metadata,
+            chunk_order = i + 1,
+            chunk_project_id = project.id
+        )
+        for i, chunk in enumerate(file_chunks)
+    ]
     
+    chunk_model = ChunkModel(db_client=request.app.db_client)
+    
+    if do_reset == 1 :
+        await chunk_model.delete_chunks_by_project_id(project_id=project.id)
+    
+    no_records = await chunk_model.insert_many_chunks(chunks=file_chunks_records)
+    
+    return JSONResponse(
+        content={
+            "message" : ResponseEnums.FILE_PROCESSED_SUCCESSFULLY.value,
+            "file_id" : file_id,
+            "total_chunks" : no_records
+        }
+    )
     
