@@ -1,16 +1,27 @@
 # Mini RAG Application
 
-A FastAPI application that accepts project documents, extracts their text, splits the text into chunks, and stores project and chunk records in MongoDB.
+**Current application version: `1.0.0`** (from `APP_VERSION` in `src/.env.example`; the value in `src/.env` controls the running app).
+
+A FastAPI application that accepts project documents, records uploaded assets, extracts text, splits it into chunks, and stores project, asset, and chunk records in MongoDB.
 
 ## What it does
 
 - Checks that the API is running.
 - Uploads `.txt` and `.pdf` files for a project.
 - Saves uploaded source files locally under `src/assets/files/<project_id>/`.
+- Creates an asset record in MongoDB with the stored filename, owning project, asset type, file size, and upload timestamp. The upload response returns the MongoDB asset `_id` as `file_id`.
 - Loads and splits document text with LangChain.
-- Stores project records in the `projects` MongoDB collection and processed chunks in the `chunks` collection.
+- Stores project records in `projects`, uploaded asset metadata in `assets`, and processed chunks in `chunks`.
 
-The original file is stored on disk, not in MongoDB. Embeddings, vector search, and question answering are not implemented yet.
+The original file is stored on disk, not in MongoDB. The current uploader creates assets with type `file`; the asset type enum also defines `image`, `video`, and `audio`, but separate upload support for those types is not implemented. Embeddings, vector search, and question answering are not implemented yet.
+
+### MongoDB records
+
+| Collection | Stored data |
+| --- | --- |
+| `projects` | Project identifier and MongoDB document ID |
+| `assets` | Asset document ID, project document ID, stored filename, type, size, and upload timestamp |
+| `chunks` | Chunk text, loader metadata, order, and project document ID |
 
 ## Requirements
 
@@ -149,7 +160,7 @@ uvicorn main:app --reload --port 5000
 
 ## API workflow
 
-Use an alphanumeric `project_id`. Upload a file first, then pass the returned `file_id` and the same project ID to the processing endpoint.
+Use an alphanumeric `project_id` consistently across requests. The upload endpoint returns `file_id` as the MongoDB `_id` of the new asset record (a 24-character ObjectId string), not as the on-disk filename.
 
 ### Health check
 
@@ -180,11 +191,11 @@ In Postman, choose **Body → form-data**, add a row with key `file`, change its
 ```json
 {
   "message": "File Uploaded Success",
-  "file_id": "randomname_Example.pdf"
+  "file_id": "507f1f77bcf86cd799439011"
 }
 ```
 
-The response's `file_id` is the stored filename to use for processing. A project record is created in MongoDB; the source file itself remains on disk.
+The asset document in `assets` stores the on-disk filename in `asset_name`; the original file remains under `src/assets/files/<project_id>/`. The `file_id` in the API response is the asset document ID. A project record is also created in `projects` when needed.
 
 **Upload errors**
 
@@ -206,21 +217,23 @@ Example request body:
 
 ```json
 {
-  "file_id": "randomname_Example.pdf",
+  "file_id": "507f1f77bcf86cd799439011",
   "chunk_size": 100,
   "overlap_size": 20,
   "do_reset": 0
 }
 ```
 
-`file_id` is required. `chunk_size` defaults to `100`, `overlap_size` defaults to `20`, and `do_reset` defaults to `0`. Text files are loaded with LangChain `TextLoader`; PDFs are loaded with `PyMuPDFLoader`; both are split by `RecursiveCharacterTextSplitter`.
+`file_id` is required; `chunk_size` defaults to `100`, `overlap_size` defaults to `20`, and `do_reset` defaults to `0`. Text files are loaded with LangChain `TextLoader`; PDFs are loaded with `PyMuPDFLoader`; both are split by `RecursiveCharacterTextSplitter`.
+
+> **Asset processing integration status:** The upload endpoint returns the asset MongoDB ID, but the current process handler passes `file_id` directly to the local-file loader instead of looking up the asset and using its `asset_name`. As currently implemented, the upload response ID is not yet resolved to the saved filename by `/process`. The Asset collection and upload tracking are present; the process-to-asset lookup is not wired in the current source.
 
 **`200 OK`**
 
 ```json
 {
   "message": "File processed successfully",
-  "file_id": "randomname_Example.pdf",
+  "file_id": "507f1f77bcf86cd799439011",
   "total_chunks": 12
 }
 ```
