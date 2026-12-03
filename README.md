@@ -53,14 +53,45 @@ python -m pip install -r requirements.txt
 
 ## Start MongoDB with Docker Desktop
 
-For a WSL development setup, start Docker Desktop on Windows and enable your WSL distribution under **Settings → Resources → WSL Integration**. Open a WSL terminal at the project root and start MongoDB:
+For a WSL development setup, start Docker Desktop on Windows and enable your WSL distribution under **Settings → Resources → WSL Integration**.
+
+From the project root in WSL, copy the Docker environment example and edit it:
 
 ```bash
-docker compose -f docker/docker-compose.yml up -d
+cp docker/.env.example docker/.env
+```
+
+Set non-empty credentials in `docker/.env`:
+
+```dotenv
+MONGO_INITDB_ROOT_USERNAME=mini_rag_admin
+MONGO_INITDB_ROOT_PASSWORD=replace-with-a-strong-password
+```
+
+Keep `docker/.env` private; it is ignored by Git. Start MongoDB from the project root and pass that file explicitly:
+
+```bash
+docker compose --env-file docker/.env -f docker/docker-compose.yml up -d
 docker ps
 ```
 
-Confirm that the `mongodb` container is running and port `27017` is published. The Compose file keeps MongoDB data in `docker/mongodb` so it persists across container restarts.
+Confirm that the `mongodb` container is running and port `27017` is published. The Compose file creates a MongoDB root user in the `admin` authentication database. Use the same username and password in the API and MongoDB Compass.
+
+MongoDB data is stored in the named Docker volume declared as `mongodata` (Compose creates it as `docker_mongodata` for this project), so it survives container restarts and `docker compose down`. The previous Compose setup used the `docker/mongodb` folder; data in that old folder is not automatically copied into the new named volume.
+
+To stop the container and keep its data, run:
+
+```bash
+docker compose --env-file docker/.env -f docker/docker-compose.yml down
+```
+
+To permanently delete the MongoDB data volume as well, run the following only when you intentionally want a fresh, empty database:
+
+```bash
+docker compose --env-file docker/.env -f docker/docker-compose.yml down -v
+```
+
+Deleting the volume removes all MongoDB databases and collections stored in it. It does not remove uploaded source files under `src/assets/files/`.
 
 ## Configure environment variables
 
@@ -70,14 +101,14 @@ From the `src` directory, copy the example file:
 cp .env.example .env
 ```
 
-The current settings class also requires MongoDB variables. Add these to `src/.env`:
+The current settings class also requires MongoDB variables. Add these to `src/.env`, using the same credentials you set in `docker/.env`:
 
 ```dotenv
-MONGODB_URI=mongodb://localhost:27017
+MONGODB_URI=mongodb://mini_rag_admin:replace-with-a-strong-password@localhost:27017/mini_rag_application?authSource=admin
 MONGODB_DATABASE=mini_rag_application
 ```
 
-Because the FastAPI application runs directly inside WSL, use `localhost` for its MongoDB URI. The sample settings accept `text/plain` and `application/pdf` uploads up to 10 MB. Adjust those values in `.env` if needed.
+Because the FastAPI application runs directly inside WSL, use `localhost` for its MongoDB URI. Replace the sample username and password with the values in `docker/.env`. If your password contains reserved URL characters (such as `@`, `:`, `/`, or `#`), percent-encode those characters in the URI. The sample settings accept `text/plain` and `application/pdf` uploads up to 10 MB. Adjust those values in `.env` if needed.
 
 ## Connect MongoDB Compass from Windows
 
@@ -87,19 +118,23 @@ In WSL, get the WSL network address:
 hostname -I
 ```
 
-Use the first WSL IPv4 address in MongoDB Compass, with port `27017`:
+Use the first WSL IPv4 address in MongoDB Compass, port `27017`, and the credentials from `docker/.env`:
 
 ```text
-mongodb://<WSL-IP>:27017
+mongodb://mini_rag_admin:replace-with-a-strong-password@<WSL-IP>:27017/mini_rag_application?authSource=admin
 ```
 
-For this setup, do not use `mongodb://localhost:27017` in Compass on Windows: Windows `localhost` can point to a different MongoDB instance than the one reached by the application inside WSL. Authentication and TLS can remain disabled for this local Compose configuration. After connecting, refresh the database list. The database is `mini_rag_application`; its collections are `projects` and `chunks`.
+Replace the sample credentials with the ones you configured. If you enter connection details in Compass instead of using the URI, set **Authentication** to **Username / Password**, use authentication database `admin`, and leave TLS/SSL disabled for this local Compose setup.
 
-The WSL address may change after WSL restarts. If Compass stops connecting, run `hostname -I` again and update the saved Compass connection address. The MongoDB container also publishes `27017`; to inspect the mapping from WSL, run:
+Do not use `mongodb://localhost:27017` in Compass on Windows: Windows `localhost` can point to a different MongoDB instance than the one reached by the application inside WSL. After connecting, refresh the database list. The application database is `mini_rag_application`; its collections are `projects` and `chunks` and appear after the application writes records.
+
+The WSL address may change after WSL restarts. If Compass stops connecting, run `hostname -I` again and update the saved Compass connection address. The MongoDB container publishes port `27017`; to inspect the mapping from WSL, run:
 
 ```bash
 docker port mongodb 27017
 ```
+
+If MongoDB reports an authentication failure after you change `docker/.env`, remember that the root user is created only when the data volume is first initialized. Changing the environment file does not change a user already stored in `docker_mongodata`. Use the original credentials, or intentionally reset the database with the destructive `down -v` command above.
 
 ## Run the API
 
