@@ -21,7 +21,7 @@ The original file is stored on disk, not in MongoDB. The current uploader create
 | --- | --- |
 | `projects` | Project identifier and MongoDB document ID |
 | `assets` | Asset document ID, project document ID, stored filename, type, size, and upload timestamp |
-| `chunks` | Chunk text, loader metadata, order, and project document ID |
+| `chunks` | Chunk text, loader metadata, order, project document ID, and source asset document ID |
 
 ## Requirements
 
@@ -160,7 +160,7 @@ uvicorn main:app --reload --port 5000
 
 ## API workflow
 
-Use an alphanumeric `project_id` consistently across requests. The upload endpoint returns `file_id` as the MongoDB `_id` of the new asset record (a 24-character ObjectId string), not as the on-disk filename.
+Use an alphanumeric `project_id` consistently across requests. The upload endpoint returns `file_id` as the MongoDB `_id` of the new asset record (a 24-character ObjectId string), not as the on-disk filename. Processing can now be requested for one file or, by omitting the optional `file_id`, for all file assets belonging to the project.
 
 ### Health check
 
@@ -213,39 +213,61 @@ Content-Type: application/json
 Accept: application/json
 ```
 
-Example request body:
+To process all file assets for the project, omit `file_id` from the JSON body:
 
 ```json
 {
-  "file_id": "507f1f77bcf86cd799439011",
   "chunk_size": 100,
   "overlap_size": 20,
   "do_reset": 0
 }
 ```
 
-`file_id` is required; `chunk_size` defaults to `100`, `overlap_size` defaults to `20`, and `do_reset` defaults to `0`. Text files are loaded with LangChain `TextLoader`; PDFs are loaded with `PyMuPDFLoader`; both are split by `RecursiveCharacterTextSplitter`.
+Request fields:
 
-> **Asset processing integration status:** The upload endpoint returns the asset MongoDB ID, but the current process handler passes `file_id` directly to the local-file loader instead of looking up the asset and using its `asset_name`. As currently implemented, the upload response ID is not yet resolved to the saved filename by `/process`. The Asset collection and upload tracking are present; the process-to-asset lookup is not wired in the current source.
+| Field | Required? | Default | Description |
+| --- | --- | --- | --- |
+| `file_id` | No | Not set | Select one file asset. If omitted, process all file assets for the project. |
+| `chunk_size` | No | `100` | Maximum chunk length in characters. |
+| `overlap_size` | No | `20` | Number of overlapping characters between chunks. |
+| `do_reset` | No | `0` | Use `1` to delete existing chunks for the project before processing; use `0` to keep them. |
+
+Text files are loaded with LangChain `TextLoader`; PDFs are loaded with `PyMuPDFLoader`; both are split by `RecursiveCharacterTextSplitter`. Each saved chunk includes both its project ID and source asset ID.
+
+To process one specific file, the current handler looks up an asset by its stored `asset_name` (the generated filename), for example:
+
+```json
+{
+  "file_id": "randomname_Example.pdf",
+  "chunk_size": 100,
+  "overlap_size": 20,
+  "do_reset": 0
+}
+```
+
+> **Note about the current API values:** The upload response's `file_id` is the Asset MongoDB ObjectId, while the single-file processing lookup currently uses `asset_name`. Therefore, that upload response value cannot be used directly as the single-file `file_id`; omit `file_id` to process all files, or use the asset's stored `asset_name` when selecting one file.
 
 **`200 OK`**
 
 ```json
 {
   "message": "File processed successfully",
-  "file_id": "507f1f77bcf86cd799439011",
-  "total_chunks": 12
+  "file_id": "randomname_Example.pdf",
+  "total_chunks": 12,
+  "total_files": 1
 }
 ```
 
-The endpoint stores the generated chunks in MongoDB's `chunks` collection and returns the number inserted. Set `do_reset` to `1` to delete existing chunks for the **whole project** before saving this processing run. Use `0` to keep existing chunks.
+The endpoint stores the generated chunks in MongoDB's `chunks` collection and returns the number inserted and files processed. When processing multiple files, `file_id` in the response is the filename of the last file processed. Set `do_reset` to `1` to delete existing chunks for the **whole project** before saving this processing run. Use `0` to keep existing chunks.
 
 **Processing errors**
 
 | Status | Example response |
 | --- | --- |
 | `400 Bad Request` | `{"message":"File processing failed"}` when processing returns no chunks |
-| `422 Unprocessable Entity` | FastAPI validation response when the JSON body is invalid or required `file_id` is missing |
+| `400 Bad Request` | `{"message":"No files found for processing"}` when the project has no file assets |
+| `404 Not Found` | `{"message":"File not found"}` when the selected `asset_name` does not belong to the project |
+| `422 Unprocessable Entity` | FastAPI validation response when a supplied JSON field has an invalid type or value |
 
 ## Postman collection
 
@@ -253,6 +275,6 @@ Open the [Mini RAG Application collection](https://go.postman.co/collection/5080
 
 1. **Health Check** confirms the API is reachable.
 2. **Upload File** sends a multipart file and saves the returned `file_id` to the active environment.
-3. **Process File** sends a JSON body using that saved ID and returns the chunk count after saving chunks to MongoDB.
+3. **Process File** accepts an optional `file_id`. Omit it to process every file asset in the project, or provide the asset's stored filename to select one file. It returns the number of processed files and saved chunks.
 
 The collection includes request and response examples for successful uploads, validation failures, processing success, and empty processing results.

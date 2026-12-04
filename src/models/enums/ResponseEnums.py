@@ -10,5 +10,7 @@ class ResponseEnums(Enum):
     FILE_UPLOADED_SUCCESS = "File Uploaded Success"
     FILE_PROCESSING_FAILED = "File processing failed"
     FILE_PROCESSED_SUCCESSFULLY = "File processed successfully"
+    NO_FILES_FOUND_FOR_PROCESSING = "No files found for processing"
+    FILE_NOT_FOUND = "File not found"
 
     
