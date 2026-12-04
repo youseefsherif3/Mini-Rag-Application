@@ -1,4 +1,4 @@
-from helpers.config import get_settings, Settings
+from core.config import get_settings
 import os
 import random
 import string

@@ -1,6 +1,6 @@
-from fastapi import FastAPI, APIRouter, Depends, UploadFile, status, Request
+from fastapi import APIRouter, Depends, UploadFile, status, Request
 from fastapi.responses import JSONResponse
-from helpers.config import get_settings, Settings
+from core.config import get_settings, Settings
 from controllers import DataController, ProjectController, ProcessController
 import aiofiles
 from models import ResponseEnums
@@ -11,7 +11,7 @@ from models.ProjectModel import ProjectModel
 from models.ChunkModel import ChunkModel
 from models.db_schemas import DataChunk , Asset
 from models.AssetModel import AssetModel
-from models.enums.AssetTypeEnum import AssetTypeEnum
+from models.enums.AssetTypeEnums import AssetTypeEnums
 
 logger = logging.getLogger("uvicorn.error")
 
@@ -55,7 +55,7 @@ async def uplaod_data(request:Request, project_id:str, file:UploadFile, app_sett
     asset_resource = Asset(
         asset_name = file_id,
         asset_project_id = project.id,
-        asset_type = AssetTypeEnum.FILE.value,
+        asset_type = AssetTypeEnums.FILE.value,
         asset_size = os.path.getsize(file_path)
     )
     
@@ -101,7 +101,7 @@ async def process_data(request: Request, project_id:str, process_request:Process
         }
         
     else:        
-        project_files = await asset_model.get_all_project_assets(project_id=project.id, asset_type=AssetTypeEnum.FILE.value)
+        project_files = await asset_model.get_all_project_assets(project_id=project.id, asset_type=AssetTypeEnums.FILE.value)
         
         project_files_id = {
             record.id : record.asset_name

@@ -23,6 +23,43 @@ The original file is stored on disk, not in MongoDB. The current uploader create
 | `assets` | Asset document ID, project document ID, stored filename, type, size, and upload timestamp |
 | `chunks` | Chunk text, loader metadata, order, project document ID, and source asset document ID |
 
+## Project structure
+
+```text
+Mini-Rag-Application/
+├── docker/                        # MongoDB docker-compose + .env.example
+└── src/
+    ├── main.py                    # FastAPI app, startup/shutdown, routers
+    ├── core/
+    │   └── config.py              # Settings loaded from .env
+    ├── routes/                    # HTTP layer
+    │   ├── base.py                # GET /api/v1/health
+    │   ├── data.py                # upload + process endpoints
+    │   └── schemas/data.py        # request bodies (ProcessRequest)
+    ├── controllers/               # application logic
+    │   ├── BaseController.py
+    │   ├── DataController.py      # upload validation, unique file names
+    │   ├── ProcessController.py   # load files and split into chunks
+    │   └── ProjectController.py   # project folders on disk
+    ├── models/                    # MongoDB access
+    │   ├── BaseDataModel.py
+    │   ├── ProjectModel.py
+    │   ├── AssetModel.py
+    │   ├── ChunkModel.py
+    │   ├── db_schemas/            # Project.py, Asset.py, DataChunk.py
+    │   └── enums/                 # AssetTypeEnums, DataBaseEnums, ProcessingEnums, ResponseEnums
+    └── assets/files/<project_id>/ # uploaded source files
+```
+
+Request flow: `routes` → `controllers` → `models` → MongoDB.
+
+Naming convention:
+
+- Files that define a class (controllers, models, schemas, enums) are `PascalCase` and named after their class, for example `ChunkModel.py`.
+- Folders and other modules (`core/config.py`, `routes/base.py`, `main.py`) are `lowercase`.
+- Enum classes always end with `Enums`, for example `ResponseEnums`.
+- Functions, variables, and MongoDB fields use `snake_case`.
+
 ## Requirements
 
 - Conda
@@ -137,7 +174,7 @@ mongodb://mini_rag_admin:replace-with-a-strong-password@<WSL-IP>:27017/mini_rag_
 
 Replace the sample credentials with the ones you configured. If you enter connection details in Compass instead of using the URI, set **Authentication** to **Username / Password**, use authentication database `admin`, and leave TLS/SSL disabled for this local Compose setup.
 
-Do not use `mongodb://localhost:27017` in Compass on Windows: Windows `localhost` can point to a different MongoDB instance than the one reached by the application inside WSL. After connecting, refresh the database list. The application database is `mini_rag_application`; its collections are `projects` and `chunks` and appear after the application writes records.
+Do not use `mongodb://localhost:27017` in Compass on Windows: Windows `localhost` can point to a different MongoDB instance than the one reached by the application inside WSL. After connecting, refresh the database list. The application database is `mini_rag_application`; its collections are `projects`, `assets`, and `chunks` and appear after the application writes records.
 
 The WSL address may change after WSL restarts. If Compass stops connecting, run `hostname -I` again and update the saved Compass connection address. The MongoDB container publishes port `27017`; to inspect the mapping from WSL, run:
 
@@ -203,6 +240,7 @@ The asset document in `assets` stores the on-disk filename in `asset_name`; the 
 | --- | --- |
 | `415 Unsupported Media Type` | `{"message":"File type is not allowed."}` |
 | `415 Unsupported Media Type` | `{"message":"File size is too large."}` |
+| `422 Unprocessable Entity` | FastAPI validation response when the `file` field is missing |
 | `500 Internal Server Error` | `{"message":"File upload failed"}` |
 
 ### Process an uploaded file
@@ -271,10 +309,10 @@ The endpoint stores the generated chunks in MongoDB's `chunks` collection and re
 
 ## Postman collection
 
-Open the [Mini RAG Application collection](https://go.postman.co/collection/50804200-ea22c701-70bf-48e9-a015-369542047ae8), select the **Local Development** environment, and use the requests in order:
+Open the [Mini-Rag-Application collection](https://go.postman.co/collection/50804200-ea22c701-70bf-48e9-a015-369542047ae8), select the **Local Development** environment (variables `base_url` and `project_id`), and use the requests in order:
 
 1. **Health Check** confirms the API is reachable.
-2. **Upload File** sends a multipart file and saves the returned `file_id` to the active environment.
-3. **Process File** accepts an optional `file_id`. Omit it to process every file asset in the project, or provide the asset's stored filename to select one file. It returns the number of processed files and saved chunks.
+2. **Upload File** sends a multipart file. Its test saves the returned `file_id` (the asset's MongoDB `_id`) to the environment as `asset_id`.
+3. **Process File** accepts an optional `file_id`. Omit it to process every file asset in the project, or provide the asset's stored `asset_name` (not the upload's `file_id`) to select one file. It returns the number of processed files and saved chunks; the chunks themselves are stored in MongoDB.
 
-The collection includes request and response examples for successful uploads, validation failures, processing success, and empty processing results.
+The collection has saved examples for every response described above: upload success, `415`, `422` and `500` errors, processing of all files or one file, `400` (no files found, processing failed), `404` (file not found), and `422` (invalid body). Its description and the saved examples mirror this README, so update both together when the API changes.

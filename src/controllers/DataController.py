@@ -1,6 +1,6 @@
 import os
 from .BaseController import BaseController
-from fastapi import UploadFile, HTTPException, status
+from fastapi import UploadFile
 from models import ResponseEnums
 from .ProjectController import ProjectController
 import re

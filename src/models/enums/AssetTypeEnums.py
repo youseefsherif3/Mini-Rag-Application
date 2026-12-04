@@ -1,6 +1,6 @@
 from enum import Enum
 
-class AssetTypeEnum(Enum):
+class AssetTypeEnums(Enum):
     FILE = "file"
     IMAGE = "image"
     VIDEO = "video"
