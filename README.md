@@ -149,14 +149,16 @@ From the `src` directory, copy the example file:
 cp .env.example .env
 ```
 
-The current settings class also requires MongoDB variables. Add these to `src/.env`, using the same credentials you set in `docker/.env`:
+`src/.env.example` already lists `MONGODB_URI` and `MONGODB_DATABASE`. Because the Docker MongoDB requires authentication, set them in `src/.env` using the same credentials you put in `docker/.env`:
 
 ```dotenv
 MONGODB_URI=mongodb://mini_rag_admin:replace-with-a-strong-password@localhost:27017/mini_rag_application?authSource=admin
 MONGODB_DATABASE=mini_rag_application
 ```
 
-Because the FastAPI application runs directly inside WSL, use `localhost` for its MongoDB URI. Replace the sample username and password with the values in `docker/.env`. If your password contains reserved URL characters (such as `@`, `:`, `/`, or `#`), percent-encode those characters in the URI. The sample settings accept `text/plain` and `application/pdf` uploads up to 10 MB. Adjust those values in `.env` if needed.
+Because the FastAPI application runs directly inside WSL, use `localhost` for its MongoDB URI. Replace the sample username and password with the values in `docker/.env`. If your password contains reserved URL characters (such as `@`, `:`, `/`, or `#`), percent-encode those characters in the URI. The sample settings accept `text/plain` and `application/pdf` uploads up to 10 MB (the file must also have a matching `.txt` or `.pdf` extension). Adjust those values in `.env` if needed.
+
+The API creates its MongoDB collections and indexes at startup, so MongoDB must be running before you start it.
 
 ## Connect MongoDB Compass from Windows
 
@@ -238,8 +240,9 @@ The asset document in `assets` stores the on-disk filename in `asset_name`; the 
 
 | Status | Example response |
 | --- | --- |
-| `415 Unsupported Media Type` | `{"message":"File type is not allowed."}` |
-| `415 Unsupported Media Type` | `{"message":"File size is too large."}` |
+| `400 Bad Request` | `{"message":"Project id must be alphanumeric"}` |
+| `413 Content Too Large` | `{"message":"File size is too large."}` |
+| `415 Unsupported Media Type` | `{"message":"File type is not allowed."}` when the content type or the extension is not allowed |
 | `422 Unprocessable Entity` | FastAPI validation response when the `file` field is missing |
 | `500 Internal Server Error` | `{"message":"File upload failed"}` |
 
@@ -265,10 +268,10 @@ Request fields:
 
 | Field | Required? | Default | Description |
 | --- | --- | --- | --- |
-| `file_id` | No | Not set | Select one file asset. If omitted, process all file assets for the project. |
-| `chunk_size` | No | `100` | Maximum chunk length in characters. |
-| `overlap_size` | No | `20` | Number of overlapping characters between chunks. |
-| `do_reset` | No | `0` | Use `1` to delete existing chunks for the project before processing; use `0` to keep them. |
+| `file_id` | No | Not set | Select one file asset by its `asset_name`. If omitted, process all file assets for the project. |
+| `chunk_size` | No | `100` | Maximum chunk length in characters. Must be greater than `0`. |
+| `overlap_size` | No | `20` | Number of overlapping characters between chunks. Must be `0` or more and not greater than `chunk_size`. |
+| `do_reset` | No | `0` | Only `0` or `1`. Use `1` to delete all existing chunks of the project before processing. With `0`, only the chunks of the files being processed are replaced. |
 
 Text files are loaded with LangChain `TextLoader`; PDFs are loaded with `PyMuPDFLoader`; both are split by `RecursiveCharacterTextSplitter`. Each saved chunk includes both its project ID and source asset ID.
 
@@ -296,13 +299,16 @@ To process one specific file, the current handler looks up an asset by its store
 }
 ```
 
-The endpoint stores the generated chunks in MongoDB's `chunks` collection and returns the number inserted and files processed. When processing multiple files, `file_id` in the response is the filename of the last file processed. Set `do_reset` to `1` to delete existing chunks for the **whole project** before saving this processing run. Use `0` to keep existing chunks.
+The endpoint stores the generated chunks in MongoDB's `chunks` collection and returns the number inserted and files processed. When processing multiple files, `file_id` in the response is the filename of the last file processed. Processing a file again replaces that file's previous chunks, so repeated runs do not create duplicates. Set `do_reset` to `1` to delete the existing chunks of the **whole project** before saving this run.
+
+All selected files are processed before anything is deleted or stored, so a failed run leaves the existing chunks untouched.
 
 **Processing errors**
 
 | Status | Example response |
 | --- | --- |
-| `400 Bad Request` | `{"message":"File processing failed"}` when processing returns no chunks |
+| `400 Bad Request` | `{"message":"Project id must be alphanumeric"}` |
+| `400 Bad Request` | `{"message":"File processing failed"}` when a file produces no chunks, or none of the selected files could be loaded from disk |
 | `400 Bad Request` | `{"message":"No files found for processing"}` when the project has no file assets |
 | `404 Not Found` | `{"message":"File not found"}` when the selected `asset_name` does not belong to the project |
 | `422 Unprocessable Entity` | FastAPI validation response when a supplied JSON field has an invalid type or value |
@@ -315,4 +321,11 @@ Open the [Mini-Rag-Application collection](https://go.postman.co/collection/5080
 2. **Upload File** sends a multipart file. Its test saves the returned `file_id` (the asset's MongoDB `_id`) to the environment as `asset_id`.
 3. **Process File** accepts an optional `file_id`. Omit it to process every file asset in the project, or provide the asset's stored `asset_name` (not the upload's `file_id`) to select one file. It returns the number of processed files and saved chunks; the chunks themselves are stored in MongoDB.
 
-The collection has saved examples for every response described above: upload success, `415`, `422` and `500` errors, processing of all files or one file, `400` (no files found, processing failed), `404` (file not found), and `422` (invalid body). Its description and the saved examples mirror this README, so update both together when the API changes.
+The collection has saved examples for every response described above: upload success, `400`, `413`, `415`, `422` and `500` errors, processing of all files or one file, `400` (invalid project id, no files found, processing failed), `404` (file not found), and `422` (invalid body).
+
+## Known limitations
+
+- There is no authentication and there are no automated tests.
+- Upload returns the asset `_id` as `file_id`, while single-file processing expects the asset's `asset_name`.
+- The `motor` driver is deprecated by MongoDB in favour of PyMongo's async API; migrating is planned work.
+- The route handlers still contain business logic that could move into controllers. Its description and the saved examples mirror this README, so update both together when the API changes.
